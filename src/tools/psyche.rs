@@ -612,6 +612,7 @@ pub fn PsychePage() -> impl IntoView {
         <div class="psyche-page">
             <header class="psy-head">
                 <a class="back" href="#/">"← Mentor"</a>
+                <crate::quick_open::OpenButton />
                 <h1>{meta.glyph}" "{meta.greek}</h1>
                 <p class="psy-sub">{meta.tagline}</p>
                 <a class="reference" href=meta.wikipedia_url() target="_blank" rel="noreferrer">

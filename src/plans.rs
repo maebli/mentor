@@ -1,7 +1,84 @@
+use crate::registry::{self, Category, ToolMeta};
 use gloo_storage::{LocalStorage, Storage};
 use leptos::prelude::*;
 
-const ORIGINAL: &str = "Original plan";
+pub const ORIGINAL: &str = "Original plan";
+const RECENT: &str = "mentor:recent";
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct SavedPlan {
+    pub tool: &'static ToolMeta,
+    pub name: String,
+}
+
+impl SavedPlan {
+    pub fn title(&self) -> &str {
+        if self.name.is_empty() {
+            ORIGINAL
+        } else {
+            &self.name
+        }
+    }
+
+    pub fn activate(&self) -> bool {
+        read(self.tool.slug, &self.name).is_some()
+            && LocalStorage::set(active_key(self.tool.slug), &self.name).is_ok()
+    }
+}
+
+fn active_key(tool: &str) -> String {
+    format!("mentor:active:{tool}")
+}
+
+fn recent_keys() -> Vec<(String, String)> {
+    LocalStorage::get(RECENT).unwrap_or_default()
+}
+
+fn remember(tool: &str, name: &str) {
+    let mut recent = recent_keys();
+    recent.retain(|(slug, plan)| slug != tool || plan != name);
+    recent.insert(0, (tool.to_owned(), name.to_owned()));
+    recent.truncate(3);
+    let _ = LocalStorage::set(RECENT, recent);
+}
+
+fn editor(slug: &str) -> Option<&'static ToolMeta> {
+    registry::find(slug).filter(|tool| tool.category != Category::Reference && slug != "agora")
+}
+
+pub fn recent() -> Vec<SavedPlan> {
+    recent_keys()
+        .into_iter()
+        .filter_map(|(slug, name)| {
+            let tool = editor(&slug)?;
+            read(tool.slug, &name)?;
+            Some(SavedPlan { tool, name })
+        })
+        .collect()
+}
+
+fn saved_plan(key: &str) -> Option<SavedPlan> {
+    let key = key.strip_prefix("mentor:")?;
+    let (slug, name) = match key.strip_prefix("plans:") {
+        Some(plan) => plan.split_once(':')?,
+        None => (key, ""),
+    };
+    Some(SavedPlan {
+        tool: editor(slug)?,
+        name: name.to_owned(),
+    })
+}
+
+pub fn saved() -> Vec<SavedPlan> {
+    let Ok(Some(storage)) = window().local_storage() else {
+        return Vec::new();
+    };
+    let mut plans: Vec<_> = (0..storage.length().unwrap_or_default())
+        .filter_map(|index| saved_plan(&storage.key(index).ok()??))
+        .collect();
+    plans.sort_by_cached_key(|plan| (plan.title().to_lowercase(), plan.tool.title));
+    plans
+}
 
 fn prefix(tool: &str) -> String {
     format!("mentor:plans:{tool}:")
@@ -42,7 +119,7 @@ pub struct Plans {
 
 impl Plans {
     pub fn open(tool: &'static str, default: &str) -> Self {
-        let last: String = LocalStorage::get(format!("mentor:active:{tool}")).unwrap_or_default();
+        let last: String = LocalStorage::get(active_key(tool)).unwrap_or_default();
         let (name, source) = match read(tool, &last) {
             Some(source) => (last, source),
             None => (
@@ -56,14 +133,17 @@ impl Plans {
             text: RwSignal::new(source),
             message: RwSignal::new(String::new()),
         };
-        Effect::new(move |_| {
+        Effect::new(move |previous: Option<String>| {
             let source = plans.text.get();
             let name = plans.active.get();
             if LocalStorage::set(source_key(tool, &name), &source).is_err() {
                 plans
                     .message
                     .set("Browser storage is unavailable. Use Save text to keep your work.".into());
+            } else if previous.as_ref() != Some(&name) {
+                remember(tool, &name);
             }
+            name
         });
         plans
     }
@@ -90,7 +170,7 @@ impl Plans {
         self.active.set(name.clone());
         self.text.set(source);
         self.message.set(String::new());
-        let _ = LocalStorage::set(format!("mentor:active:{}", self.tool), name);
+        let _ = LocalStorage::set(active_key(self.tool), name);
     }
 }
 
@@ -173,5 +253,27 @@ pub fn PlanPicker(plans: Plans) -> impl IntoView {
             </form>
             <span role="status" class="plan-status">{move || plans.message.get()}</span>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plan_keys_preserve_names_and_exclude_settings() {
+        let plan = saved_plan("mentor:plans:hermes:Launch: Zürich").unwrap();
+        assert_eq!(plan.tool.slug, "hermes");
+        assert_eq!(plan.name, "Launch: Zürich");
+        assert_eq!(saved_plan("mentor:hermes").unwrap().title(), ORIGINAL);
+        for key in [
+            "mentor:gh_token",
+            "mentor:active:hermes",
+            "mentor:psyche",
+            "mentor:recent",
+            "mentor:plans:unknown:x",
+        ] {
+            assert!(saved_plan(key).is_none());
+        }
     }
 }

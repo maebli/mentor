@@ -4,7 +4,7 @@ use fuzzy_matcher::FuzzyMatcher;
 use leptos::prelude::*;
 use std::cmp::Reverse;
 
-fn method_mark(slug: &str) -> impl IntoView {
+pub fn method_mark(slug: &str) -> impl IntoView {
     let path = match slug {
         "agora" => "M3 4h12v10H3z M6 8h6 M8 17v3h13V9h-3",
         "morpheus" => "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -73,18 +73,51 @@ fn matching_tools(query: &str, category: Option<Category>) -> Vec<&'static ToolM
 }
 
 #[component]
+fn Welcome(library: NodeRef<leptos::html::H2>) -> impl IntoView {
+    let recent = crate::plans::recent();
+    let launcher = expect_context::<crate::quick_open::QuickOpen>();
+    if recent.is_empty() {
+        return view! {
+            <div class="hero-copy">
+                <h1 id="hero-title">"A field guide to "<em>"visual planning."</em></h1>
+                <p>"Explore software designs, trace root causes, and weigh decisions with tools you can use in your browser."</p>
+                <button class="browse" on:click=move |_| browse(library)>"Browse tools "<span aria-hidden="true">"↓"</span></button>
+            </div>
+        }.into_any();
+    }
+    view! {
+        <div class="recent">
+            <h1 id="hero-title">"Continue "<em>"planning."</em></h1>
+            <p>"Recent plans on this device"</p>
+            {recent.into_iter().map(|plan| {
+                let title = plan.title().to_owned();
+                let tool = plan.tool;
+                view! {
+                    <button type="button" class="destination" on:click=move |_| launcher.resume(&plan)>
+                        <span class="method-icon">{method_mark(tool.slug)}</span>
+                        <span class="destination-label"><strong>{title}</strong><small>{tool.title}</small></span>
+                        <span class="card-arrow" aria-hidden="true">"→"</span>
+                    </button>
+                }
+            }).collect_view()}
+        </div>
+    }.into_any()
+}
+
+fn browse(library: NodeRef<leptos::html::H2>) {
+    if let Some(heading) = library.get_untracked() {
+        let _ = heading.focus();
+        heading.scroll_into_view();
+    }
+}
+
+#[component]
 pub fn Home() -> impl IntoView {
     let query = RwSignal::new(String::new());
     let category = RwSignal::new(None::<Category>);
     let matches = Memo::new(move |_| matching_tools(&query.get(), category.get()));
     let library = NodeRef::<leptos::html::H2>::new();
     let sync = NodeRef::<leptos::html::Div>::new();
-    let browse = move |_| {
-        if let Some(heading) = library.get() {
-            let _ = heading.focus();
-            heading.scroll_into_view();
-        }
-    };
     let show_sync = move |_| {
         if let Some(panel) = sync.get() {
             let _ = panel.focus();
@@ -97,16 +130,13 @@ pub fn Home() -> impl IntoView {
             <header class="masthead">
                 <a class="brand" href="#/" aria-label="Mentor home"><span class="brand-mark" aria-hidden="true">"M"</span>"Mentor"</a>
                 <nav aria-label="Site navigation">
-                    <button on:click=browse>"Tool library"</button>
+                    <crate::quick_open::OpenButton />
+                    <button on:click=move |_| browse(library)>"Tool library"</button>
                     <button on:click=show_sync>"GitHub sync"</button>
                 </nav>
             </header>
             <section class="hero" aria-labelledby="hero-title">
-                <div class="hero-copy">
-                    <h1 id="hero-title">"A field guide to "<em>"visual planning."</em></h1>
-                    <p>"Explore software designs, trace root causes, and weigh decisions with tools you can use in your browser."</p>
-                    <button class="browse" on:click=browse>"Browse tools "<span aria-hidden="true">"↓"</span></button>
-                </div>
+                <Welcome library=library />
                 <img class="hero-art" src="athena-owl.webp" width="900" height="600" alt="" fetchpriority="high" />
             </section>
             <section class="catalogue" aria-labelledby="library-title">

@@ -30,6 +30,8 @@ features = [
     "HtmlTextAreaElement",
     "KeyboardEvent",
     "PointerEvent",
+    "ScrollIntoViewOptions",
+    "ScrollLogicalPosition",
     "MessageEvent",
 ]
 

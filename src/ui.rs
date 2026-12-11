@@ -167,6 +167,7 @@ pub fn ToolShell(
         <main class="tool" class:preview-open=move || show_preview.get()>
             <header class="tool-head">
                 <a class="back" href="#/">"← Tool library"</a>
+                <crate::quick_open::OpenButton />
                 <nav class="method-links" aria-label="Further reading">
                     <a class="reference" href=meta.wikipedia_url() target="_blank" rel="noreferrer">"Wikipedia ↗"</a>
                     {method_reference.map(|url| view! {
@@ -282,14 +283,51 @@ pub fn EditorPane(
                 </div>
             </div>
             <span id="editor-keys" class="editor-keys">"Tab to indent · Esc then Tab to move focus"</span>
-            <IssueList issues=issues />
+            <IssueList issues=issues editor=ta_ref gutter=gutter_ref />
         </div>
     }
 }
 
-/// Renders parse issues, or a clean "no problems" note when there are none.
+fn line_selection(text: &str, number: usize) -> Option<(u32, u32)> {
+    let mut start = 0;
+    for (index, line) in text.split('\n').enumerate() {
+        let end = start + line.encode_utf16().count() as u32;
+        if index + 1 == number {
+            return Some((start, end));
+        }
+        start = end + 1;
+    }
+    None
+}
+
 #[component]
-pub fn IssueList(#[prop(into)] issues: Signal<Vec<ParseIssue>>) -> impl IntoView {
+fn IssueList(
+    issues: Signal<Vec<ParseIssue>>,
+    editor: NodeRef<leptos::html::Textarea>,
+    gutter: NodeRef<leptos::html::Div>,
+) -> impl IntoView {
+    let jump = move |number| {
+        let Some(area) = editor.get_untracked() else {
+            return;
+        };
+        let Some((start, end)) = line_selection(&area.value(), number) else {
+            return;
+        };
+        let _ = area.focus();
+        let _ = area.set_selection_range(start, end);
+        area.set_scroll_left(0);
+        if let Some(line) = gutter
+            .get_untracked()
+            .and_then(|g| {
+                g.query_selector(&format!(".ln:nth-child({number})"))
+                    .ok()
+                    .flatten()
+            })
+            .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+        {
+            area.set_scroll_top(line.offset_top() - area.client_height() / 2);
+        }
+    };
     view! {
         <div class="issues">
             {move || {
@@ -309,11 +347,12 @@ pub fn IssueList(#[prop(into)] issues: Signal<Vec<ParseIssue>>) -> impl IntoView
                                 Severity::Warning => "warn",
                             };
                             view! {
-                                <div class=cls>
+                                <button type="button" class=cls title="Select this line in the source editor"
+                                    on:click=move |_| jump(i.line)>
                                     <span class="issue-badge">{badge}</span>
                                     <span class="issue-line">"line " {i.line}</span>
                                     <span class="issue-msg">{i.message}</span>
-                                </div>
+                                </button>
                             }
                         })
                         .collect_view()
@@ -321,5 +360,19 @@ pub fn IssueList(#[prop(into)] issues: Signal<Vec<ParseIssue>>) -> impl IntoView
                 }
             }}
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::line_selection;
+
+    #[test]
+    fn selects_the_whole_line_in_browser_utf16_offsets() {
+        let text = "🦉\n\n  café 🚀\n";
+        assert_eq!(line_selection(text, 1), Some((0, 2)));
+        assert_eq!(line_selection(text, 3), Some((4, 13)));
+        assert_eq!(line_selection(text, 4), Some((14, 14)));
+        assert_eq!(line_selection(text, 5), None);
     }
 }

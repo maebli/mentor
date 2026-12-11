@@ -2,6 +2,7 @@ mod app;
 mod dsl;
 mod home;
 mod plans;
+mod quick_open;
 mod registry;
 mod sync;
 mod tools;

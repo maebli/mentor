@@ -401,6 +401,7 @@ pub fn MetisPage() -> impl IntoView {
         <div class="metis-page">
             <header>
                 <a class="back" href="#/">"← Mentor"</a>
+                <crate::quick_open::OpenButton />
                 <h1>"🦉 Metis"</h1>
                 <p>"Rules of thumb for design and thinking."</p>
                 <a class="reference" href=meta.wikipedia_url() target="_blank" rel="noreferrer">

@@ -22,6 +22,8 @@ fn current_slug() -> String {
 #[component]
 pub fn App() -> impl IntoView {
     let slug = RwSignal::new(current_slug());
+    let launcher = crate::quick_open::QuickOpen::new(slug);
+    provide_context(launcher);
 
     // Keep the signal in step with the address bar. The listener must outlive
     // this function, so we leak its handle for the lifetime of the page.
@@ -33,6 +35,7 @@ pub fn App() -> impl IntoView {
 
     view! {
         <div class="app">
+            <crate::quick_open::QuickOpenDialog launcher=launcher />
             {move || {
                 let s = slug.get();
                 let title = match s.as_str() {

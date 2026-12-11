@@ -18,6 +18,7 @@ pub fn AgoraTool() -> impl IntoView {
         <div class="board-tool">
             <header class="board-bar">
                 <a class="back" href="#/">"← Mentor"</a>
+                <crate::quick_open::OpenButton />
                 <div class="tool-title">
                     <span class="glyph">{meta.glyph}</span>
                     <h1>{meta.greek}</h1>
